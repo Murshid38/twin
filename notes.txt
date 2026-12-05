@@ -1,2 +1,3 @@
 https://pages.hmc.edu/harris/ddca/ddcarv.html
 https://sonic-rv.ics.jku.at/
+https://github.com/riscv-non-isa/riscv-asm-manual :  For RISC-V-specific assembly details such as how la expands, use the RISC-V Assembly Programmer's Manual. 
