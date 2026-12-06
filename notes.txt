@@ -1,3 +1,11 @@
+A cross compiler is a compiler that runs on one kind of CPU but produces machine code for a different kind of CPU.
+
+Two details of the name:
+- riscv64 but you build 32-bit. Fedora ships one RISC-V cross compiler that does both sizes. The -march=rv32im_zicsr -mabi=ilp32 flags tell it to produce 32-bit code (guide section 3).
+- linux-gnu. It was built for compiling the Linux kernel, so it comes with no C library: no printf or malloc. That's fine, because your board has no operating system either. This is why hello.c uses -nostdlib and starts at board_main() instead of main().
+
+
+Resources:
 https://pages.hmc.edu/harris/ddca/ddcarv.html
 https://sonic-rv.ics.jku.at/
 https://github.com/riscv-non-isa/riscv-asm-manual :  For RISC-V-specific assembly details such as how la expands, use the RISC-V Assembly Programmer's Manual. 
