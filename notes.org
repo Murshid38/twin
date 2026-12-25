@@ -1,0 +1,71 @@
+#+TITLE: Twin notes
+
+* Cross compiler
+A cross compiler is a compiler that runs on one kind of CPU but produces
+machine code for a different kind of CPU.
+
+Two details of the name:
+- *riscv64 but you build 32-bit.* Fedora ships one RISC-V cross compiler that does both sizes. The ~-march=rv32im_zicsr -mabi=ilp32~ flags tell it to produce 32-bit code (guide section 3).
+- *linux-gnu.* It was built for compiling the Linux kernel, so it comes with no C library: no ~printf~ or ~malloc~. That's fine, because your board has no operating system either. This is why ~hello.c~ uses ~-nostdlib~ and starts at  ~board_main()~ instead of ~main()~.
+
+* vDSO
+** 1. Programs ask the kernel for everything
+
+A program can't touch the screen, files, the clock or other hardware directly. Only the *kernel* (the core of Linux) can. To get something done, the program asks the kernel. That request is a *system call* (syscall). Deep inside ~printf~, glibc makes a syscall named ~write~.
+
+** 2. System calls are slow
+
+The program and the kernel run in separate, protected areas, so a buggy program can't crash the computer. Crossing into the kernel and back is like going through a security checkpoint: the CPU switches modes, saves the program's state, checks the request, then switches back.
+
+Programs that ask "what time is it?" millions of times a second (games, timers,an emulator) would waste a lot of time.
+
+** 3. The vDSO avoids the trip
+Every time the kernel starts a program, it puts a tiny library into that program's memory. It holds a few functions, like "get the current time", that work without a syscall. That library is the *vDSO* (virtual Dynamic Shared Object):
+- *Shared object*: Linux's name for a library loaded at run time, like  ~libc.so.6~ (~.so~ = shared object). Windows calls these ~.dll~ files.
+- *Dynamic*: loaded when the program starts, not compiled into it.
+- *Virtual*: there is no file on disk. The kernel creates it in memory.
+
+See it with ~ldd~:
+#+begin_example
+$ ldd main
+	linux-vdso.so.1 (0x...)                  <- no "=> /path": no file
+	libc.so.6 => /lib64/libc.so.6 (0x...)    <- a real file
+	/lib64/ld-linux-x86-64.so.2 (0x...)
+#+end_example
+
+** 4. Why gdb asks "Enable debuginfod for this session? (y or [n])"
+
+When it starts a program, gdb looks for debug info for every library in
+memory, checking the disk first:
+
+| Library               | Where it came from  | Debug info on disk?         |
+|-----------------------+---------------------+-----------------------------|
+| ~main~                  | compiled with ~-g~    | yes, inside the file itself |
+| ~libc.so.6~, ld-linux   | the ~glibc~ package   | yes, from ~glibc-debuginfo~   |
+| vDSO                  | the kernel          | no                          |
+
+gdb can't find the vDSO's debug info on disk, so it offers to download it from Fedora's server (*debuginfod*). It never uses the network without permission, so it asks. In gdb output the vDSO shows up as "system-supplied DSO at 0x...":
+#+begin_example
+Reading symbols from system-supplied DSO at 0x7ffff7fbf000...
+Enable debuginfod for this session? (y or [n])
+#+end_example
+
+- The answer lasts for that gdb session only and covers everything missing, not just the vDSO.
+- It asks again every time gdb starts. To decide permanently, put one of these in =~/.gdbinit=:
+  - ~set debuginfod enabled off~: never ask, never download.
+  - ~set debuginfod enabled on~: never ask, always download.
+
+** 5. Answering n is safe
+
+The vDSO's debug info is in the kernel's debug package: huge, and it has to be reinstalled after every kernel update. Debug info only matters if you step into that code, and you never need to step into the kernel's time function. Your program and glibc stay fully debuggable.
+
+** In one sentence
+
+The kernel quietly adds a tiny, file-less library (the vDSO) to every program so reading the clock is fast; ~glibc-debuginfo~ doesn't cover it, so gdb offers to download its debug info, and ~n~ is fine.
+
+* Resources
+
+- [[https://pages.hmc.edu/harris/ddca/ddcarv.html]]
+- [[https://sonic-rv.ics.jku.at/]]
+- [[https://github.com/riscv-non-isa/riscv-asm-manual][RISC-V Assembly Programmer's Manual]]: for RISC-V-specific assembly details
+  such as how ~la~ expands.
